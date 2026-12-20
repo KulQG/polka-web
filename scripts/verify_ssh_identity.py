@@ -49,6 +49,16 @@ def verify():
         ]
         result = subprocess.run(options, stdin=subprocess.DEVNULL, capture_output=True, timeout=25)
         if result.returncode or len(result.stdout) > 1024:
+            message = (result.stdout + result.stderr).decode("utf-8", errors="replace").lower()
+            service_disabled = any(phrase in message for phrase in (
+                "ssh access is disabled", "shell access is disabled", "ssh is disabled",
+                "shell access is not enabled", "ssh access is not available",
+                "ssh-доступ недоступен", "доступ по ssh недоступен", "ssh недоступен",
+                "доступ по ssh отключен", "доступ по ssh отключён", "ssh-доступ отключен",
+                "на вашем тарифе", "на данном тарифе", "на этом тарифе",
+            ))
+            if service_disabled:
+                raise RuntimeError("The hosting service reports disabled SSH or a tariff restriction")
             category = next((label for phrase, label in (
                 (b"Permission denied", "public-key authentication rejected"),
                 (b"Host key verification failed", "candidate host key changed"),
