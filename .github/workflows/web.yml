@@ -7,10 +7,14 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: Publish current main or check the SprintHost SSH endpoint
+        description: Publish current main, check SprintHost SSH or audit its public host key
         type: choice
-        options: [deploy, ssh-probe]
+        options: [deploy, ssh-probe, ssh-key-audit]
         default: deploy
+      expected_fingerprint:
+        description: Independent SHA256 ED25519 fingerprint for ssh-key-audit
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -40,6 +44,56 @@ jobs:
           if not any(line.startswith(b"SSH-") for line in greeting.splitlines()):
               sys.exit("TCP connection did not return an SSH greeting")
           print("SSH greeting received. No authentication or host-key trust changes were made.")
+          PY
+
+  ssh-key-audit:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.action == 'ssh-key-audit'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Compare the public key with the independent fingerprint
+        shell: bash
+        env:
+          EXPECTED_FINGERPRINT: ${{ inputs.expected_fingerprint }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+          import sys
+          import tempfile
+          from pathlib import Path
+
+          expected = os.environ["EXPECTED_FINGERPRINT"]
+          if not re.fullmatch(r"SHA256:[A-Za-z0-9+/]{43}", expected):
+              sys.exit("Provide the independent OpenSSH SHA256 ED25519 fingerprint")
+          endpoint = "polka-nn.ru"
+          scan = subprocess.run(
+              ["ssh-keyscan", "-T", "8", "-t", "ed25519", "-p", "22", endpoint],
+              capture_output=True, text=True, timeout=15,
+          )
+          keys = {
+              fields[2] for line in scan.stdout.splitlines()
+              if (fields := line.split()) and len(fields) == 3
+              and fields[:2] == [endpoint, "ssh-ed25519"]
+              and re.fullmatch(r"[A-Za-z0-9+/]+={0,2}", fields[2])
+          }
+          if scan.returncode != 0 or len(keys) != 1:
+              sys.exit("Expected exactly one ED25519 public key for polka-nn.ru:22")
+          entry = f"{endpoint} ssh-ed25519 {keys.pop()}"
+          with tempfile.TemporaryDirectory() as work:
+              candidate = Path(work) / "candidate"
+              candidate.write_text(entry + "\n", encoding="ascii")
+              info = subprocess.run(
+                  ["ssh-keygen", "-l", "-E", "sha256", "-f", str(candidate)],
+                  check=True, capture_output=True, text=True,
+              )
+          if info.stdout.split()[1] != expected:
+              sys.exit("The SSH key did not match the independent fingerprint")
+          print("The ED25519 public key matches the supplied fingerprint.")
+          print(entry)
+          print("This check did not authenticate or change the runner trust store.")
           PY
 
   build:

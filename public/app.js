@@ -561,15 +561,26 @@ function renderMap(work) {
   get("map-addresses").disabled = !resultMarkers.length;
 }
 function showMapAddresses(markers = resultMarkers) {
-  get("addresses-title").textContent =
-    markers.length === 1
-      ? markers[0].address
-      : "Библиотеки со свободными экземплярами";
+  const single = markers.length === 1;
+  const bookTitle =
+    getGroups().find((work) => work.key === mapBookKey)?.title ||
+    get("map-title").textContent;
+  get("addresses-title").textContent = single
+    ? markers[0].address
+    : "Библиотеки со свободными экземплярами";
   get("address-choices").replaceChildren(
     ...markers.map((marker) =>
       choice(
-        marker.address || "Адрес не указан",
-        [libraryName(marker), `Свободно ${marker.count}`]
+        single ? bookTitle : marker.address || "Адрес не указан",
+        [
+          libraryName(marker),
+          marker.district,
+          count(marker.count, {
+            one: "свободный экземпляр",
+            few: "свободных экземпляра",
+            many: "свободных экземпляров",
+          }),
+        ]
           .filter(Boolean)
           .join(" · "),
         () => {
