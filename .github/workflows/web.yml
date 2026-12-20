@@ -5,12 +5,45 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      action:
+        description: Publish current main or check the SprintHost SSH endpoint
+        type: choice
+        options: [deploy, ssh-probe]
+        default: deploy
 
 permissions:
   contents: read
 
 jobs:
+  ssh-probe:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.action == 'ssh-probe'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Check SprintHost TCP and its SSH greeting
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import socket
+          import sys
+
+          server = ("polka-nn.ru", 22)
+          try:
+              with socket.create_connection(server, timeout=8) as connection:
+                  print("TCP connected to polka-nn.ru:22", flush=True)
+                  connection.settimeout(4)
+                  greeting = connection.recv(512)
+          except OSError as error:
+              sys.exit(f"SSH endpoint check failed: {error}")
+          if not any(line.startswith(b"SSH-") for line in greeting.splitlines()):
+              sys.exit("TCP connection did not return an SSH greeting")
+          print("SSH greeting received. No authentication or host-key trust changes were made.")
+          PY
+
   build:
+    if: github.event_name != 'workflow_dispatch' || inputs.action == 'deploy'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -38,7 +71,7 @@ jobs:
 
   deploy:
     needs: build
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && vars.SPRINTHOST_DEPLOY_ENABLED == 'true'
+    if: (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.action == 'deploy')) && github.ref == 'refs/heads/main' && vars.SPRINTHOST_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     concurrency:
