@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta
+      name="theme-color"
+      content="#f8f6f1"
+      media="(prefers-color-scheme: light)"
+    />
+    <meta
+      name="theme-color"
+      content="#151419"
+      media="(prefers-color-scheme: dark)"
+    />
+    <meta
+      name="description"
+      content="Книги и свободные экземпляры в библиотеках Нижнего Новгорода"
+    />
+    <meta name="polka-version" content="__POLKA_BUILD_VERSION__" />
+    <title>Полка</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/style.css?v=__POLKA_BUILD_VERSION__" />
+    <script type="module" src="/app.js?v=__POLKA_BUILD_VERSION__"></script>
+  </head>
+  <body>
+    <main id="content">
+      <section id="welcome" aria-label="Полка">
+        <div class="welcome-brand">
+          <svg
+            class="brand-mark"
+            width="58"
+            height="58"
+            viewBox="0 0 48 48"
+            aria-hidden="true"
+          >
+            <rect width="48" height="48" rx="12" fill="#583DD0" />
+            <path
+              fill="#fff"
+              d="M10 12h6v24h-6zm9 4h6v20h-6zm8-1 5-2 8 21-6 2z"
+            />
+          </svg>
+          <h1>Полка</h1>
+        </div>
+        <svg
+          class="arrows"
+          viewBox="0 0 360 115"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path
+            d="M65 30C67 67 92 62 130 106M113 99Q123 104 130 106Q132 99 131 90M302 22C295 64 262 59 223 104M240 98Q230 103 223 104Q221 96 222 89"
+          />
+        </svg>
+      </section>
+      <section id="results-section" hidden aria-label="Результаты поиска">
+        <nav class="modes" aria-label="Вид результатов">
+          <button
+            id="list-mode"
+            type="button"
+            class="secondary active"
+            aria-pressed="true"
+          >
+            Список</button
+          ><button
+            id="map-mode"
+            type="button"
+            class="secondary"
+            aria-pressed="false"
+            disabled
+          >
+            Карта
+          </button>
+        </nav>
+        <label class="availability"
+          ><input type="checkbox" id="available-only" />Есть свободные</label
+        >
+        <p id="status" role="status" aria-live="polite"></p>
+        <div id="loading-bar" hidden></div>
+        <div id="list-panel">
+          <div id="results"></div>
+          <div id="pagination" hidden>
+            <button class="secondary" id="next" type="button">
+              Показать ещё издания ↓
+            </button>
+          </div>
+        </div>
+        <section id="map-panel" hidden aria-label="Карта доступных книг">
+          <h2 id="map-title"></h2>
+          <div id="result-map" class="map-surface"></div>
+          <div class="map-actions">
+            <button id="map-addresses" class="secondary" type="button">
+              Адреса</button
+            ><button id="map-next" class="secondary" type="button">
+              Ещё издания
+            </button>
+          </div>
+        </section>
+      </section>
+    </main>
+    <form id="search" class="dock">
+      <div class="search-row">
+        <button
+          type="button"
+          id="filter-toggle"
+          class="circle filter-button"
+          aria-label="Фильтры"
+          aria-expanded="false"
+          aria-controls="filter-panel"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
+            <path d="M3 6h18M3 12h18M3 18h18M8 3v6M16 9v6M10 15v6" /></svg
+          ><span class="filter-dot" hidden></span></button
+        ><input
+          id="title"
+          name="title"
+          type="search"
+          aria-label="Название книги"
+          placeholder="Найти книгу"
+          maxlength="160"
+          autocomplete="off"
+        /><button
+          type="submit"
+          class="circle search-button"
+          aria-label="Найти книги"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
+            <circle cx="10.5" cy="10.5" r="6.5" />
+            <path d="m15.5 15.5 5 5" />
+          </svg>
+        </button>
+      </div>
+      <div id="filter-panel" class="filter-collapse" inert>
+        <div class="filter-scroll">
+          <div class="filters">
+            <label for="author">Автор</label
+            ><input
+              id="author"
+              name="author"
+              type="search"
+              placeholder="Фамилия или имя"
+              maxlength="100"
+              autocomplete="off"
+            /><label for="library-button">Библиотека</label
+            ><button type="button" id="library-button" class="secondary">
+              Выбрать на карте ↗</button
+            ><button type="button" id="clear-library" class="secondary" hidden>
+              Сбросить библиотеку</button
+            ><button type="submit" class="primary">Применить и найти</button
+            ><button type="button" class="check-updates" id="check-updates">
+              Проверить обновления
+            </button>
+          </div>
+        </div>
+      </div>
+    </form>
+    <dialog id="book-dialog" aria-labelledby="book-dialog-title">
+      <div class="dialog-header">
+        <h2 id="book-dialog-title">Какую книгу показать на карте?</h2>
+        <button class="close" type="button" aria-label="Закрыть">×</button>
+      </div>
+      <div id="book-choices" class="choices"></div>
+    </dialog>
+    <dialog
+      id="library-dialog"
+      class="library-dialog"
+      aria-labelledby="library-dialog-title"
+    >
+      <div class="dialog-header">
+        <h2 id="library-dialog-title">Выбрать библиотеку</h2>
+        <button class="close" type="button" aria-label="Закрыть">×</button>
+      </div>
+      <p id="library-status" role="status">Загружаем библиотеки…</p>
+      <div id="library-map" class="map-surface"></div>
+      <button id="library-list-toggle" class="secondary" type="button">
+        Список библиотек
+      </button>
+      <div id="library-list" class="choices" hidden></div>
+    </dialog>
+    <dialog id="addresses-dialog" aria-labelledby="addresses-title">
+      <div class="dialog-header">
+        <h2 id="addresses-title">Библиотеки со свободными экземплярами</h2>
+        <button class="close" type="button" aria-label="Закрыть">×</button>
+      </div>
+      <div id="address-choices" class="choices"></div>
+    </dialog>
+    <div id="update-notice" class="update-notice" hidden role="status">
+      <span>Доступна новая версия Полки</span
+      ><button type="button" id="apply-update">Обновить</button
+      ><button type="button" id="dismiss-update" aria-label="Позже">×</button>
+    </div>
+  </body>
+</html>

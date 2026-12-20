@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+/dist/
+/.local/
+.env
+.env.*
+*.pem
+*.key
+
+# Scratch screenshots and local browser QA
+/screenshots/
+/qa-home.py
+/qa-flow.py
+/change-ui.py
+/ui-refine.py

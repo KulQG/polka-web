@@ -1,0 +1,9 @@
+DirectoryIndex disabled
+DirectoryIndex site.wsgi
+Options +ExecCGI -Indexes
+AddHandler wsgi-script .wsgi
+RewriteEngine On
+RewriteRule ^(?:_polka(?:/|$)|polka-sprinthost\.zip$) - [F,NC,L]
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^(.*)$ /site.wsgi/$1 [QSA,PT,L]

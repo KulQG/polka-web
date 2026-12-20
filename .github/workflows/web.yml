@@ -1,0 +1,84 @@
+name: Polka Web
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.13'
+      - name: Test the site
+        run: |
+          python -m unittest discover -s tests -v
+          node --input-type=module --check < public/app.js
+          node --input-type=module --check < public/maps.js
+      - name: Build and verify the WSGI package
+        run: |
+          python scripts/package_sprinthost.py --version "$GITHUB_SHA"
+          python scripts/smoke_package.py dist/polka-sprinthost.zip --version "$GITHUB_SHA"
+      - name: Upload the package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: polka-sprinthost
+          path: dist/polka-sprinthost.zip
+          if-no-files-found: error
+
+  deploy:
+    needs: build
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && vars.SPRINTHOST_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: polka-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: polka-sprinthost
+      - name: Publish to SprintHost
+        shell: bash
+        env:
+          SSH_HOST: ${{ vars.SPRINTHOST_HOST }}
+          SSH_PORT: ${{ vars.SPRINTHOST_PORT || '22' }}
+          SSH_USER: ${{ vars.SPRINTHOST_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.SPRINTHOST_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SPRINTHOST_KNOWN_HOSTS }}
+        run: |
+          [[ "$SSH_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]
+          [[ "$SSH_PORT" =~ ^[0-9]{1,5}$ ]]
+          (( 10#$SSH_PORT >= 1 && 10#$SSH_PORT <= 65535 ))
+          [[ "$SSH_USER" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]]
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ -n "$SSH_PRIVATE_KEY" && -n "$SSH_KNOWN_HOSTS" ]]
+          current="$(git ls-remote https://github.com/KulQG/polka-web.git refs/heads/main)"
+          if [[ "$current" != "$GITHUB_SHA"$'\t'refs/heads/main ]]; then
+            echo 'Main has a newer commit. This deployment was skipped.'
+            exit 0
+          fi
+          umask 077
+          work="$(mktemp -d)"
+          trap 'rm -rf -- "$work"' EXIT
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$work/key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$work/known_hosts"
+          unset SSH_PRIVATE_KEY SSH_KNOWN_HOSTS
+          key_host="$SSH_HOST"
+          if [[ "$SSH_PORT" != 22 ]]; then key_host="[$SSH_HOST]:$SSH_PORT"; fi
+          ssh-keygen -F "$key_host" -f "$work/known_hosts" > /dev/null
+          checksum="$(sha256sum polka-sprinthost.zip | cut -d ' ' -f1)"
+          ssh -T -F /dev/null -p "$SSH_PORT" -i "$work/key" -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -o GlobalKnownHostsFile=/dev/null \
+            -o "UserKnownHostsFile=$work/known_hosts" -o ConnectTimeout=10 -- "$SSH_USER@$SSH_HOST" \
+            "polka-deploy --version $GITHUB_SHA --sha256 $checksum" < polka-sprinthost.zip
