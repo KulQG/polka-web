@@ -49,7 +49,14 @@ def verify():
         ]
         result = subprocess.run(options, stdin=subprocess.DEVNULL, capture_output=True, timeout=25)
         if result.returncode or len(result.stdout) > 1024:
-            raise RuntimeError("The restricted account confirmation did not complete")
+            category = next((label for phrase, label in (
+                (b"Permission denied", "public-key authentication rejected"),
+                (b"Host key verification failed", "candidate host key changed"),
+                (b"No such file", "restricted command file missing"),
+                (b"Connection closed", "connection closed"),
+                (b"command not found", "restricted command unavailable"),
+            ) if phrase in result.stderr), "restricted command failed")
+            raise RuntimeError(f"Account confirmation failed ({result.returncode}, {category})")
         if not hmac.compare_digest(hashlib.sha256(result.stdout).hexdigest(), expected):
             raise RuntimeError("The server did not return the independently installed challenge")
     print("The panel account challenge matched. No permanent host trust was changed.")
