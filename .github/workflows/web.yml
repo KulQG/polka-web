@@ -9,7 +9,7 @@ on:
       action:
         description: Publish current main, check SprintHost SSH or audit its public host key
         type: choice
-        options: [deploy, ssh-probe, ssh-key-audit]
+        options: [deploy, ssh-probe, ssh-key-audit, ssh-account-proof]
         default: deploy
       expected_fingerprint:
         description: Independent SHA256 ED25519 fingerprint for ssh-key-audit
@@ -95,6 +95,21 @@ jobs:
           print(entry)
           print("This check did not authenticate or change the runner trust store.")
           PY
+
+  ssh-account-proof:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.action == 'ssh-account-proof'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - name: Confirm the panel account using its restricted key
+        env:
+          SSH_USER: ${{ vars.SPRINTHOST_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.SPRINTHOST_SSH_KEY }}
+          CHALLENGE_SHA256: ${{ secrets.SPRINTHOST_CHALLENGE_SHA256 }}
+        run: python3 scripts/verify_ssh_identity.py
 
   build:
     if: github.event_name != 'workflow_dispatch' || inputs.action == 'deploy'
