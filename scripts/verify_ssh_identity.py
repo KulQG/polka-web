@@ -10,7 +10,7 @@ from pathlib import Path
 
 
 def verify():
-    expected = os.environ.get("CHALLENGE_SHA256", "")
+    expected = os.environ.get("CHALLENGE_SHA256", "").strip()
     private_key = os.environ.get("SSH_PRIVATE_KEY", "")
     user = os.environ.get("SSH_USER", "")
     if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", user):
